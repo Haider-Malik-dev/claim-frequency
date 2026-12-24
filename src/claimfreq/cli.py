@@ -1,0 +1,95 @@
+"""Command line interface."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+import joblib
+import pandas as pd
+import typer
+
+from claimfreq import data
+from claimfreq.compare import compare as run_compare
+from claimfreq.models import build
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
+
+DataPath = Annotated[Path, typer.Option("--data", help="Raw parquet file")]
+DEFAULT_DATA = Path("data/freMTPL2freq.parquet")
+
+
+def _load(path: Path) -> pd.DataFrame:
+    if not path.exists():
+        typer.echo(f"{path} not found. Run `claimfreq download` first.", err=True)
+        raise typer.Exit(2)
+    return data.clean(pd.read_parquet(path))
+
+
+@app.command()
+def download(dest: DataPath = DEFAULT_DATA) -> None:
+    """Fetch the dataset from OpenML and verify its checksum."""
+    typer.echo(f"saved {data.download(dest)}")
+
+
+@app.command()
+def compare(
+    path: DataPath = DEFAULT_DATA,
+    split: Annotated[str, typer.Option(help="group or random")] = "group",
+    seed: int = 0,
+    out: Annotated[Path, typer.Option(help="Folder for the reports")] = Path("reports"),
+) -> None:
+    """Fit every model on one split and write the scores."""
+    result, calibration = run_compare(_load(path), split, seed)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"scores_{split}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    calibration.round(4).to_csv(out / f"calibration_{split}.csv", index=False, lineterminator="\n")
+    typer.echo(pd.DataFrame(result["models"]).to_string(index=False))
+    for pair, (low, high) in result["deviance_difference_95pct"].items():
+        typer.echo(f"deviance, {pair}: 95% interval {low:+.5f} to {high:+.5f}")
+
+
+@app.command()
+def train(
+    path: DataPath = DEFAULT_DATA,
+    model: str = "gbm-monotone",
+    out: Path = Path("models/model.joblib"),
+    relativities: Annotated[
+        Path | None, typer.Option(help="GLM only: write the rating relativities to this CSV")
+    ] = None,
+) -> None:
+    """Fit one model on the whole portfolio and save it."""
+    if relativities and model != "glm":
+        raise typer.BadParameter("--relativities needs --model glm")
+    fitted = build(model).fit(_load(path))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(fitted, out)
+    typer.echo(f"saved {out}")
+    if relativities:
+        relativities.parent.mkdir(parents=True, exist_ok=True)
+        fitted.relativities().round(4).to_csv(relativities, index=False, lineterminator="\n")
+        typer.echo(f"saved {relativities}")
+
+
+@app.command()
+def predict(
+    policies: Annotated[Path, typer.Argument(help="CSV with the nine rating factors")],
+    model: Annotated[Path, typer.Option(help="Model saved by `train`")] = Path(
+        "models/model.joblib"
+    ),
+) -> None:
+    """Print the expected claims per year for each policy in a CSV file."""
+    frame = pd.read_csv(policies)
+    try:
+        features = data.prepare_features(frame)
+    except (data.DataError, ValueError) as error:
+        typer.echo(f"{policies}: {error}", err=True)
+        raise typer.Exit(1) from error
+    # joblib files run code when loaded. Only open models you trained yourself.
+    frame["claims_per_year"] = joblib.load(model).predict(features).round(4)
+    typer.echo(frame.to_csv(index=False, lineterminator="\n"), nl=False)
+
+
+if __name__ == "__main__":
+    app()

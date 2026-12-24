@@ -1,0 +1,50 @@
+import pytest
+from typer.testing import CliRunner
+
+from claimfreq.cli import app
+from claimfreq.data import FEATURES
+
+runner = CliRunner()
+
+
+@pytest.fixture(scope="module")
+def trained(raw, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("model")
+    raw.to_parquet(folder / "raw.parquet")
+    args = ["train", "--data", str(folder / "raw.parquet"), "--model", "glm"]
+    args += ["--out", str(folder / "m.joblib"), "--relativities", str(folder / "rel.csv")]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    return folder
+
+
+def test_train_then_predict(trained, raw):
+    raw[FEATURES].head(3).to_csv(trained / "new.csv", index=False)
+    result = runner.invoke(
+        app, ["predict", str(trained / "new.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 0, result.output
+    lines = result.output.strip().splitlines()
+    assert lines[0].endswith("claims_per_year")
+    assert all(float(line.rsplit(",", 1)[1]) > 0 for line in lines[1:])
+    assert (trained / "rel.csv").read_text().startswith("term,relativity")
+
+
+def test_predict_names_the_missing_factor(trained, raw):
+    raw[FEATURES].head(2).drop(columns="Region").to_csv(trained / "bad.csv", index=False)
+    result = runner.invoke(
+        app, ["predict", str(trained / "bad.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 1
+    assert "Region" in result.output
+
+
+def test_missing_dataset_says_what_to_run(tmp_path):
+    result = runner.invoke(app, ["compare", "--data", str(tmp_path / "none.parquet")])
+    assert result.exit_code == 2
+    assert "claimfreq download" in result.output
+
+
+def test_relativities_need_the_glm(tmp_path):
+    result = runner.invoke(app, ["train", "--model", "gbm", "--relativities", "x.csv"])
+    assert result.exit_code == 2
