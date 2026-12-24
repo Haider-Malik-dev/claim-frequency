@@ -1,0 +1,52 @@
+{
+  "split": "group",
+  "seed": 0,
+  "train_policies": 542186,
+  "test_policies": 135827,
+  "test_claims": 7187,
+  "test_rows_with_risk_seen_in_train": 0.0,
+  "models": [
+    {
+      "model": "mean",
+      "deviance": 0.62258,
+      "gini": 0.0,
+      "balance": 1.0058,
+      "trees": null,
+      "fit_seconds": 0.0
+    },
+    {
+      "model": "glm",
+      "deviance": 0.59014,
+      "gini": 0.2849,
+      "balance": 1.0063,
+      "trees": null,
+      "fit_seconds": 5.1
+    },
+    {
+      "model": "gbm",
+      "deviance": 0.57033,
+      "gini": 0.3368,
+      "balance": 1.0069,
+      "trees": 344,
+      "fit_seconds": 52.6
+    },
+    {
+      "model": "gbm-monotone",
+      "deviance": 0.57385,
+      "gini": 0.3237,
+      "balance": 1.0064,
+      "trees": 354,
+      "fit_seconds": 51.3
+    }
+  ],
+  "deviance_difference_95pct": {
+    "glm minus gbm": [
+      0.01769,
+      0.02214
+    ],
+    "gbm-monotone minus gbm": [
+      0.00274,
+      0.0042
+    ]
+  }
+}
