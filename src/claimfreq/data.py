@@ -1,0 +1,107 @@
+"""Download, clean and split the freMTPL2freq motor portfolio."""
+
+from __future__ import annotations
+
+import hashlib
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit, ShuffleSplit
+
+RAW_URL = "https://data.openml.org/datasets/0004/41214/dataset_41214.pq"
+RAW_SHA256 = "aead80a9ac68baf2c78fc1beaa287441d88d06cc11be60a1f226784d164c6dd7"
+
+NUMERIC = ["VehPower", "VehAge", "DrivAge", "BonusMalus", "Density"]
+CATEGORICAL = ["Area", "VehBrand", "VehGas", "Region"]
+FEATURES = NUMERIC + CATEGORICAL
+
+# Caps for values that are errors or too rare to learn from. A policy year cannot have more
+# than one year of exposure, and the handful of policies with 5 to 16 claims are generally
+# treated as recording errors in work on this dataset.
+MAX_CLAIMS = 4
+MAX_EXPOSURE = 1.0
+CAPS = {"VehAge": 20, "DrivAge": 90, "BonusMalus": 150}
+
+
+class DataError(ValueError):
+    """The input does not look like a motor portfolio this package can score."""
+
+
+def download(dest: Path, url: str = RAW_URL, sha256: str = RAW_SHA256) -> Path:
+    """Fetch the raw parquet file and refuse it if the checksum differs."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_suffix(".part")
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(url, timeout=60) as response, partial.open("wb") as out:
+        while chunk := response.read(1 << 16):
+            digest.update(chunk)
+            out.write(chunk)
+    if digest.hexdigest() != sha256:
+        partial.unlink()
+        raise DataError(f"checksum mismatch for {url}: got {digest.hexdigest()}")
+    partial.replace(dest)
+    return dest
+
+
+def check_features(df: pd.DataFrame) -> None:
+    missing = [c for c in FEATURES if c not in df.columns]
+    if missing:
+        raise DataError(f"missing columns: {', '.join(missing)}")
+    empty = [c for c in FEATURES if df[c].isna().any()]
+    if empty:
+        raise DataError(f"empty values in: {', '.join(empty)}")
+
+
+def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Rating factors only, with caps applied and categories as plain strings."""
+    check_features(df)
+    out = pd.DataFrame(index=df.index)
+    for col in NUMERIC:
+        values = pd.to_numeric(df[col], errors="raise").astype(float)
+        out[col] = values.clip(upper=CAPS[col]) if col in CAPS else values
+    if (out["Density"] <= 0).any():
+        raise DataError("Density must be positive")
+    for col in CATEGORICAL:
+        out[col] = df[col].astype(str).str.strip("'\"")
+    return out
+
+
+def clean(raw: pd.DataFrame) -> pd.DataFrame:
+    """Features plus ``claims`` and ``exposure``, with impossible values capped."""
+    for col in ("ClaimNb", "Exposure"):
+        if col not in raw.columns:
+            raise DataError(f"missing columns: {col}")
+    out = prepare_features(raw)
+    out["claims"] = raw["ClaimNb"].astype(float).clip(0, MAX_CLAIMS)
+    out["exposure"] = raw["Exposure"].astype(float).clip(upper=MAX_EXPOSURE)
+    return out[out["exposure"] > 0].reset_index(drop=True)
+
+
+def risk_groups(raw: pd.DataFrame) -> np.ndarray:
+    """One id per distinct combination of rating factors.
+
+    The file has no customer id. Rows that agree on all nine factors, population density
+    included, are most likely the same vehicle and driver recorded over several periods.
+    """
+    return raw.groupby(FEATURES, sort=False, observed=True).ngroup().to_numpy()
+
+
+def split(
+    df: pd.DataFrame, kind: str = "group", test_size: float = 0.2, seed: int = 0
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Train and test frames.
+
+    ``group`` keeps every risk group on one side. ``random`` ignores groups and is only here
+    to measure how much that flatters a model.
+    """
+    if kind == "group":
+        splitter = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
+        train, test = next(splitter.split(df, groups=risk_groups(df)))
+    elif kind == "random":
+        splitter = ShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
+        train, test = next(splitter.split(df))
+    else:
+        raise ValueError(f"unknown split: {kind}")
+    return df.iloc[train].reset_index(drop=True), df.iloc[test].reset_index(drop=True)
