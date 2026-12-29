@@ -30,6 +30,9 @@ class MeanModel:
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         return np.full(len(df), self.rate_)
 
+    def levels(self) -> dict[str, list]:
+        return {}
+
 
 class GlmModel:
     """Poisson GLM with a log link, the standard tariff model.
@@ -71,6 +74,10 @@ class GlmModel:
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         return self.pipeline_.predict(df[FEATURES])
+
+    def levels(self) -> dict[str, list]:
+        encoder = self.pipeline_[0].named_transformers_["cat"]
+        return dict(zip(encoder.feature_names_in_, encoder.categories_, strict=True))
 
     def relativities(self) -> pd.DataFrame:
         """exp(coefficient) per term: the multiplier each level applies to the base rate."""
@@ -152,6 +159,9 @@ class GbmModel:
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         return self.model_.predict(self._encode(df))
 
+    def levels(self) -> dict[str, list]:
+        return self.categories_
+
 
 MODELS = {
     "mean": MeanModel,
@@ -159,6 +169,18 @@ MODELS = {
     "gbm": GbmModel,
     "gbm-monotone": lambda: GbmModel(monotone=True),
 }
+
+
+def unseen_levels(model, df: pd.DataFrame) -> dict[str, list]:
+    """Per categorical factor, the values in ``df`` that the model was not trained on.
+
+    Models price these without an error, but the factor has no effect of its own then.
+    """
+    unseen = {
+        c: sorted(df.loc[~df[c].isin(known), c].unique().tolist())
+        for c, known in model.levels().items()
+    }
+    return {c: values for c, values in unseen.items() if values}
 
 
 def build(name: str):

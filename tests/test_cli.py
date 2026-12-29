@@ -24,10 +24,23 @@ def test_train_then_predict(trained, raw):
         app, ["predict", str(trained / "new.csv"), "--model", str(trained / "m.joblib")]
     )
     assert result.exit_code == 0, result.output
+    assert result.stderr == ""
     lines = result.output.strip().splitlines()
     assert lines[0].endswith("claims_per_year")
     assert all(float(line.rsplit(",", 1)[1]) > 0 for line in lines[1:])
     assert (trained / "rel.csv").read_text().startswith("term,relativity")
+
+
+def test_predict_warns_about_a_level_it_never_saw(trained, raw):
+    odd = raw[FEATURES].head(2).copy()
+    odd["VehGas"] = ["Diesel", "diesel"]
+    odd.to_csv(trained / "odd.csv", index=False)
+    result = runner.invoke(
+        app, ["predict", str(trained / "odd.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 0
+    assert result.stderr == ("warning: VehGas has values the model was not trained on: 'diesel'\n")
+    assert len(result.stdout.splitlines()) == 3
 
 
 def test_predict_names_the_missing_factor(trained, raw):

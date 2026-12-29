@@ -5,7 +5,7 @@ import pytest
 from claimfreq.compare import compare
 from claimfreq.data import split
 from claimfreq.metrics import poisson_deviance
-from claimfreq.models import GbmModel, GlmModel, MeanModel, _age_bands, build
+from claimfreq.models import GbmModel, GlmModel, MeanModel, _age_bands, build, unseen_levels
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +44,16 @@ def test_unseen_category_still_gets_a_positive_price(parts):
     odd["VehBrand"] = "B99"
     for model in (GlmModel().fit(train), GbmModel(max_iter=30).fit(train)):
         assert (model.predict(odd) > 0).all()
+
+
+def test_unseen_levels_are_listed_per_factor(parts):
+    train, test = parts
+    odd = test.head(4).copy()
+    odd["VehGas"] = ["Diesel", "diesel", "Diesel ", "diesel"]
+    for model in (GlmModel().fit(train), GbmModel(max_iter=5).fit(train)):
+        assert unseen_levels(model, test) == {}
+        assert unseen_levels(model, odd) == {"VehGas": ["Diesel ", "diesel"]}
+    assert unseen_levels(MeanModel().fit(train), odd) == {}
 
 
 def test_relativities_rise_with_bonus_malus(parts):

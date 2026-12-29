@@ -12,7 +12,7 @@ import typer
 
 from claimfreq import data
 from claimfreq.compare import compare as run_compare
-from claimfreq.models import build
+from claimfreq.models import build, unseen_levels
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -87,7 +87,11 @@ def predict(
         typer.echo(f"{policies}: {error}", err=True)
         raise typer.Exit(1) from error
     # joblib files run code when loaded. Only open models you trained yourself.
-    frame["claims_per_year"] = joblib.load(model).predict(features).round(4)
+    fitted = joblib.load(model)
+    for column, values in unseen_levels(fitted, features).items():
+        shown = ", ".join(repr(v) for v in values[:5])
+        typer.echo(f"warning: {column} has values the model was not trained on: {shown}", err=True)
+    frame["claims_per_year"] = fitted.predict(features).round(4)
     typer.echo(frame.to_csv(index=False, lineterminator="\n"), nl=False)
 
 
