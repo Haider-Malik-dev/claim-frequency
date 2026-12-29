@@ -42,6 +42,13 @@ def test_empty_value_is_rejected(raw):
         data.prepare_features(raw)
 
 
+def test_text_in_a_numeric_column_is_named(raw):
+    raw = raw.head(3).astype({"Density": str}).copy()
+    raw.loc[1, "Density"] = "1,200"
+    with pytest.raises(data.DataError, match="Density is not a number: '1,200'"):
+        data.prepare_features(raw)
+
+
 def test_density_must_be_positive(raw):
     raw = raw.head(2).copy()
     raw["Density"] = [0, 10]

@@ -69,9 +69,9 @@ claimfreq predict new_policies.csv --model models/model.joblib
 pytest                               # synthetic data, no download
 ```
 
-`predict` needs the nine rating factors as columns and stops with the column name if one is missing
-or empty. A brand, region or fuel spelling that was not in the training data is still priced, with a
-warning that names it.
+`predict` needs the nine rating factors as columns and stops with the column name if one is missing,
+empty or, for the numeric ones, not a number. A brand, region or fuel type that was not in the
+training data is still priced, with a warning that names it.
 
 ## How it works
 

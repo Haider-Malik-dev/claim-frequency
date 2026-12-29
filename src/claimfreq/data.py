@@ -59,7 +59,9 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
     check_features(df)
     out = pd.DataFrame(index=df.index)
     for col in NUMERIC:
-        values = pd.to_numeric(df[col], errors="raise").astype(float)
+        values = pd.to_numeric(df[col], errors="coerce").astype(float)
+        if values.isna().any():  # empty cells were rejected above, so these hold text
+            raise DataError(f"{col} is not a number: {df.loc[values.isna(), col].iloc[0]!r}")
         out[col] = values.clip(upper=CAPS[col]) if col in CAPS else values
     if (out["Density"] <= 0).any():
         raise DataError("Density must be positive")
