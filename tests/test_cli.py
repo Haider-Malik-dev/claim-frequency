@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import pytest
 from typer.testing import CliRunner
 
@@ -51,6 +55,20 @@ def test_predict_names_the_missing_factor(trained, raw):
     )
     assert result.exit_code == 1
     assert "Region" in result.output
+
+
+def test_predict_keeps_names_when_redirected(trained, raw):
+    frame = raw[FEATURES].head(1).copy()
+    frame.insert(0, "Holder", "\u0639\u0627\u0626\u0634\u06c1")  # not in a Western code page
+    frame.to_csv(trained / "names.csv", index=False, encoding="utf-8")
+    command = [sys.executable, "-m", "claimfreq.cli", "predict", str(trained / "names.csv")]
+    done = subprocess.run(
+        [*command, "--model", str(trained / "m.joblib")],
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+    )
+    assert done.returncode == 0, done.stderr.decode()
+    assert frame["Holder"].iloc[0] in done.stdout.decode("utf-8")
 
 
 def test_predict_without_a_trained_model_says_what_to_run(trained, tmp_path):

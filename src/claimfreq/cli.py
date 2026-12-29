@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -25,6 +26,13 @@ def _load(path: Path) -> pd.DataFrame:
         typer.echo(f"{path} not found. Run `claimfreq download` first.", err=True)
         raise typer.Exit(2)
     return data.clean(pd.read_parquet(path))
+
+
+@app.callback()
+def _utf8_output() -> None:
+    # Windows gives `predict ... > prices.csv` the local code page, which can't hold every
+    # policyholder's name. The input is read as UTF-8, so the output is written that way too.
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
 @app.command()
