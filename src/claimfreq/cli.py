@@ -74,16 +74,21 @@ def train(
 
 @app.command()
 def predict(
-    policies: Annotated[Path, typer.Argument(help="CSV with the nine rating factors")],
+    policies: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, help="CSV with the nine rating factors")
+    ],
     model: Annotated[Path, typer.Option(help="Model saved by `train`")] = Path(
         "models/model.joblib"
     ),
 ) -> None:
     """Print the expected claims per year for each policy in a CSV file."""
-    frame = pd.read_csv(policies)
+    if not model.exists():
+        typer.echo(f"{model} not found. Run `claimfreq train` first.", err=True)
+        raise typer.Exit(2)
     try:
+        frame = pd.read_csv(policies)
         features = data.prepare_features(frame)
-    except (data.DataError, ValueError) as error:
+    except ValueError as error:  # also DataError and what pandas raises for an unreadable file
         typer.echo(f"{policies}: {error}", err=True)
         raise typer.Exit(1) from error
     # joblib files run code when loaded. Only open models you trained yourself.

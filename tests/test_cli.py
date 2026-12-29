@@ -11,6 +11,7 @@ runner = CliRunner()
 def trained(raw, tmp_path_factory):
     folder = tmp_path_factory.mktemp("model")
     raw.to_parquet(folder / "raw.parquet")
+    raw[FEATURES].to_csv(folder / "raw.csv", index=False)
     args = ["train", "--data", str(folder / "raw.parquet"), "--model", "glm"]
     args += ["--out", str(folder / "m.joblib"), "--relativities", str(folder / "rel.csv")]
     result = runner.invoke(app, args)
@@ -50,6 +51,32 @@ def test_predict_names_the_missing_factor(trained, raw):
     )
     assert result.exit_code == 1
     assert "Region" in result.output
+
+
+def test_predict_without_a_trained_model_says_what_to_run(trained, tmp_path):
+    result = runner.invoke(
+        app, ["predict", str(trained / "raw.csv"), "--model", str(tmp_path / "none.joblib")]
+    )
+    assert result.exit_code == 2
+    assert "claimfreq train" in result.output
+
+
+@pytest.mark.parametrize("content", [b"", "VehBrand\nCitro\u00ebn\n".encode("cp1252")])
+def test_predict_reports_a_file_it_cannot_read(trained, content):
+    (trained / "broken.csv").write_bytes(content)
+    result = runner.invoke(
+        app, ["predict", str(trained / "broken.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 1
+    assert "broken.csv: " in result.output
+
+
+def test_predict_names_a_missing_file(trained):
+    result = runner.invoke(
+        app, ["predict", str(trained / "none.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 2
+    assert "does not exist" in result.output
 
 
 def test_missing_dataset_says_what_to_run(tmp_path):
