@@ -1,10 +1,12 @@
 import os
 import subprocess
 import sys
+from functools import partial
 
 import pytest
 from typer.testing import CliRunner
 
+from claimfreq import data
 from claimfreq.cli import app
 from claimfreq.data import FEATURES
 
@@ -104,6 +106,17 @@ def test_predict_names_a_missing_file(trained):
     )
     assert result.exit_code == 2
     assert "does not exist" in result.output
+
+
+@pytest.mark.parametrize("source", ["missing.pq", "changed.pq"])
+def test_a_failed_download_is_reported_and_leaves_no_file(source, tmp_path, monkeypatch):
+    (tmp_path / "changed.pq").write_bytes(b"not the published file")
+    url = (tmp_path / source).as_uri()
+    monkeypatch.setattr(data, "download", partial(data.download, url=url))
+    result = runner.invoke(app, ["download", "--data", str(tmp_path / "out" / "raw.parquet")])
+    assert result.exit_code == 1
+    assert "download failed: " in result.stderr
+    assert not list((tmp_path / "out").iterdir())
 
 
 def test_missing_dataset_says_what_to_run(tmp_path):

@@ -41,7 +41,11 @@ def _utf8_output() -> None:
 @app.command()
 def download(dest: DataPath = DEFAULT_DATA) -> None:
     """Fetch the dataset from OpenML and verify its checksum."""
-    typer.echo(f"saved {data.download(dest)}")
+    try:
+        typer.echo(f"saved {data.download(dest)}")
+    except (OSError, data.DataError) as error:  # OSError covers a lost or refused connection
+        typer.echo(f"download failed: {error}", err=True)
+        raise typer.Exit(1) from error
 
 
 @app.command()
