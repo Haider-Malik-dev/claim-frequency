@@ -49,6 +49,21 @@ def test_text_in_a_numeric_column_is_named(raw):
         data.prepare_features(raw)
 
 
+@pytest.mark.parametrize(
+    ("column", "value", "message"),
+    [
+        ("VehAge", -3, "VehAge must be at least 0, got -3"),
+        ("DrivAge", 4, "DrivAge must be at least 18, got 4"),
+        ("BonusMalus", -50, "BonusMalus must be at least 50, got -50"),
+    ],
+)
+def test_values_below_the_possible_range_are_rejected(raw, column, value, message):
+    raw = raw.head(3).astype({column: float}).copy()
+    raw.loc[1, column] = value
+    with pytest.raises(data.DataError, match=message):
+        data.prepare_features(raw)
+
+
 def test_density_must_be_positive(raw):
     raw = raw.head(2).copy()
     raw["Density"] = [0, 10]

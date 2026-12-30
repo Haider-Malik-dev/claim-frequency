@@ -23,6 +23,9 @@ FEATURES = NUMERIC + CATEGORICAL
 MAX_CLAIMS = 4
 MAX_EXPOSURE = 1.0
 CAPS = {"VehAge": 20, "DrivAge": 90, "BonusMalus": 150}
+# Below these a value is a mistake: the file starts at drivers of 18, and 50 is the lowest
+# bonus-malus score French rules allow.
+MINIMUMS = {"VehAge": 0, "DrivAge": 18, "BonusMalus": 50}
 
 
 class DataError(ValueError):
@@ -62,6 +65,8 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
         values = pd.to_numeric(df[col], errors="coerce").astype(float)
         if values.isna().any():  # empty cells were rejected above, so these hold text
             raise DataError(f"{col} is not a number: {df.loc[values.isna(), col].iloc[0]!r}")
+        if col in MINIMUMS and (values < MINIMUMS[col]).any():
+            raise DataError(f"{col} must be at least {MINIMUMS[col]}, got {values.min():g}")
         out[col] = values.clip(upper=CAPS[col]) if col in CAPS else values
     if (out["Density"] <= 0).any():
         raise DataError("Density must be positive")
