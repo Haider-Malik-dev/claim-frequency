@@ -103,6 +103,21 @@ def test_missing_dataset_says_what_to_run(tmp_path):
     assert "claimfreq download" in result.output
 
 
+@pytest.mark.parametrize(
+    ("args", "choices"),
+    [
+        (["compare", "--split", "grop"], ["group", "random"]),
+        (["train", "--model", "gmb"], ["mean", "glm", "gbm", "gbm-monotone"]),
+    ],
+)
+def test_a_mistyped_choice_lists_the_real_ones(args, choices, trained, tmp_path):
+    out = tmp_path / "out"
+    result = runner.invoke(app, [*args, "--data", str(trained / "raw.parquet"), "--out", str(out)])
+    assert result.exit_code == 2
+    assert all(f"'{choice}'" in result.output for choice in choices)
+    assert not out.exists()
+
+
 def test_relativities_need_the_glm(tmp_path):
     result = runner.invoke(app, ["train", "--model", "gbm", "--relativities", "x.csv"])
     assert result.exit_code == 2

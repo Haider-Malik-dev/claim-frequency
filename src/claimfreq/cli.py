@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -13,12 +14,14 @@ import typer
 
 from claimfreq import data
 from claimfreq.compare import compare as run_compare
-from claimfreq.models import build, unseen_levels
+from claimfreq.models import MODELS, build, unseen_levels
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
 DataPath = Annotated[Path, typer.Option("--data", help="Raw parquet file")]
 DEFAULT_DATA = Path("data/freMTPL2freq.parquet")
+SplitName = StrEnum("SplitName", {name: name for name in ("group", "random")})
+ModelName = StrEnum("ModelName", {name: name for name in MODELS})
 
 
 def _load(path: Path) -> pd.DataFrame:
@@ -44,7 +47,7 @@ def download(dest: DataPath = DEFAULT_DATA) -> None:
 @app.command()
 def compare(
     path: DataPath = DEFAULT_DATA,
-    split: Annotated[str, typer.Option(help="group or random")] = "group",
+    split: SplitName = SplitName.group,
     seed: int = 0,
     out: Annotated[Path, typer.Option(help="Folder for the reports")] = Path("reports"),
 ) -> None:
@@ -61,7 +64,7 @@ def compare(
 @app.command()
 def train(
     path: DataPath = DEFAULT_DATA,
-    model: str = "gbm-monotone",
+    model: ModelName = ModelName["gbm-monotone"],
     out: Path = Path("models/model.joblib"),
     relativities: Annotated[
         Path | None, typer.Option(help="GLM only: write the rating relativities to this CSV")
