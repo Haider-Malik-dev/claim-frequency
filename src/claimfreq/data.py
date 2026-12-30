@@ -49,6 +49,8 @@ def download(dest: Path, url: str = RAW_URL, sha256: str = RAW_SHA256) -> Path:
 
 
 def check_features(df: pd.DataFrame) -> None:
+    if df.empty:
+        raise DataError("no policies in the file")
     missing = [c for c in FEATURES if c not in df.columns]
     if missing:
         raise DataError(f"missing columns: {', '.join(missing)}")

@@ -89,6 +89,15 @@ def test_predict_reports_a_file_it_cannot_read(trained, content):
     assert "broken.csv: " in result.output
 
 
+def test_predict_says_when_the_file_has_no_policies(trained):
+    (trained / "header.csv").write_text(",".join(FEATURES) + "\n")
+    result = runner.invoke(
+        app, ["predict", str(trained / "header.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 1
+    assert "header.csv: no policies in the file" in result.output
+
+
 def test_predict_names_a_missing_file(trained):
     result = runner.invoke(
         app, ["predict", str(trained / "none.csv"), "--model", str(trained / "m.joblib")]
