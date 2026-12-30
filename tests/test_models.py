@@ -61,6 +61,20 @@ def test_relativities_rise_with_bonus_malus(parts):
     assert table["scaled__BonusMalus"] > 1
 
 
+def test_relativities_alone_reproduce_the_glm_price(parts):
+    train, test = parts
+    glm = GlmModel().fit(train)
+    table = glm.relativities().set_index("term")["relativity"]
+    sample = test.head(20)
+    price = table["base"] * table["density__Density"] ** np.log(sample["Density"])
+    price *= table["scaled__BonusMalus"] ** (sample["BonusMalus"] / 100)
+    levels = [_age_bands(sample).add_prefix("band__")]
+    levels.append(sample[["Area", "VehBrand", "VehGas", "Region", "VehPower"]].add_prefix("cat__"))
+    for column, values in pd.concat(levels, axis=1).items():
+        price *= table[[f"{column}_{value}" for value in values]].to_numpy()
+    assert price.to_numpy() == pytest.approx(glm.predict(sample), rel=1e-3)
+
+
 def test_unknown_model_lists_the_choices():
     with pytest.raises(ValueError, match="gbm-monotone"):
         build("xgboost")

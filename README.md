@@ -92,8 +92,16 @@ fuel type that was not in the training data is still priced, with a warning that
   and gave the average model a Gini of -0.31 instead of 0, because the file lists policies with
   claims first. There is a test for it now.
 - **The GLM can be read as a tariff.** [`reports/relativities.csv`](reports/relativities.csv) has the
-  multiplier for every level. Cars in their first year come out at 2.8204 times the base rate, all
-  else equal, which I would check with the business before using.
+  base rate, 0.021214 claims a year, and the multiplier for every level. Cars in their first year
+  come out at 2.8204 times the base rate, all else equal, which I would check with the business
+  before using. The table is enough to price a policy by hand. For a two-year-old car of power 5,
+  brand B12 and regular fuel, with a driver of 40 at bonus-malus 50, in area D of region R82 at a
+  density of 1,000:
+
+  ```
+  0.021214 x 0.8785 x 1.085 x 1.1346 x 1.034 x 0.8633 x 9.0857^(50/100) x 1.0353 x 1.0981 x 1.0345^ln(1000)
+  = 0.0887 claims a year, which is also what `predict` prints
+  ```
 
 ## Limits
 

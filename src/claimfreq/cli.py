@@ -83,7 +83,7 @@ def train(
     typer.echo(f"saved {out}")
     if relativities:
         relativities.parent.mkdir(parents=True, exist_ok=True)
-        fitted.relativities().round(4).to_csv(relativities, index=False, lineterminator="\n")
+        fitted.relativities().to_csv(relativities, index=False, lineterminator="\n")
         typer.echo(f"saved {relativities}")
 
 

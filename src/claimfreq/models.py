@@ -80,10 +80,16 @@ class GlmModel:
         return dict(zip(encoder.feature_names_in_, encoder.categories_, strict=True))
 
     def relativities(self) -> pd.DataFrame:
-        """exp(coefficient) per term: the multiplier each level applies to the base rate."""
-        names = self.pipeline_[0].get_feature_names_out()
-        coef = self.pipeline_[-1].coef_
-        return pd.DataFrame({"term": names, "relativity": np.exp(coef)})
+        """The base rate, then exp(coefficient) per term: the multiplier each level applies to it.
+
+        Density and bonus-malus are not levels: their relativity is raised to the power of
+        ln(density) and of the score divided by 100.
+        """
+        names = ["base", *self.pipeline_[0].get_feature_names_out()]
+        glm = self.pipeline_[-1]
+        # The base rate is a small number, so it needs more decimals to keep its digits.
+        values = [np.exp(glm.intercept_).round(6), *np.exp(glm.coef_).round(4)]
+        return pd.DataFrame({"term": names, "relativity": values})
 
 
 # First age of each band. Young drivers get narrow bands because their risk drops quickly.
