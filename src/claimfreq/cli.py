@@ -15,7 +15,15 @@ import typer
 
 from claimfreq import data
 from claimfreq.compare import compare as run_compare
-from claimfreq.models import MODELS, build, out_of_range, unseen_levels
+from claimfreq.models import (
+    MODELS,
+    GbmModel,
+    GlmModel,
+    MeanModel,
+    build,
+    out_of_range,
+    unseen_levels,
+)
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -29,7 +37,27 @@ def _load(path: Path) -> pd.DataFrame:
     if not path.exists():
         typer.echo(f"{path} not found. Run `claimfreq download` first.", err=True)
         raise typer.Exit(2)
-    return data.clean(pd.read_parquet(path))
+    try:
+        return data.clean(pd.read_parquet(path))
+    except (ValueError, OSError) as error:  # DataError, and pyarrow about a file it cannot read
+        typer.echo(f"{path}: {error}", err=True)
+        raise typer.Exit(1) from error
+
+
+def _open_model(path: Path) -> MeanModel | GlmModel | GbmModel:
+    if not path.exists():
+        typer.echo(f"{path} not found. Run `claimfreq train` first.", err=True)
+        raise typer.Exit(2)
+    try:
+        # joblib files run code when loaded. Only open models you trained yourself.
+        model = joblib.load(path)
+    except Exception as error:  # a file that is cut short or not a model can raise anything
+        typer.echo(f"{path} is not a readable model. Run `claimfreq train` again.", err=True)
+        raise typer.Exit(2) from error
+    if not isinstance(model, MeanModel | GlmModel | GbmModel):
+        typer.echo(f"{path} holds something else than a model of claim frequency.", err=True)
+        raise typer.Exit(2)
+    return model
 
 
 def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -98,7 +126,10 @@ def train(
         raise typer.BadParameter("--relativities needs --model glm")
     fitted = build(model).fit(_load(path))
     out.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(fitted, out)
+    # Renamed only once it is complete, so stopping here leaves the model of last time.
+    partial = out.with_name(out.name + ".part")
+    joblib.dump(fitted, partial)
+    partial.replace(out)
     typer.echo(f"saved {out}")
     if relativities:
         relativities.parent.mkdir(parents=True, exist_ok=True)
@@ -116,16 +147,12 @@ def predict(
     ),
 ) -> None:
     """Print the expected claims per year for each policy in a CSV file."""
-    if not model.exists():
-        typer.echo(f"{model} not found. Run `claimfreq train` first.", err=True)
-        raise typer.Exit(2)
+    fitted = _open_model(model)
     try:
         features, frame = _policies(policies)
     except ValueError as error:  # also DataError and what pandas raises for an unreadable file
         typer.echo(f"{policies}: {error}", err=True)
         raise typer.Exit(1) from error
-    # joblib files run code when loaded. Only open models you trained yourself.
-    fitted = joblib.load(model)
     for column, values in unseen_levels(fitted, features).items():
         shown = ", ".join(repr(v) for v in values[:5])
         typer.echo(f"warning: {column} has values the model was not trained on: {shown}", err=True)

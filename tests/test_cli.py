@@ -3,7 +3,9 @@ import os
 import subprocess
 import sys
 from functools import partial
+from pathlib import Path
 
+import joblib
 import pandas as pd
 import pytest
 from typer.testing import CliRunner
@@ -129,6 +131,45 @@ def test_predict_without_a_trained_model_says_what_to_run(trained, tmp_path):
     )
     assert result.exit_code == 2
     assert "claimfreq train" in result.output
+
+
+@pytest.mark.parametrize("content", ["cut short", b"", b"not a model", "something else"])
+def test_a_model_file_that_cannot_be_used_is_named(trained, tmp_path, content):
+    path = tmp_path / "model.joblib"
+    if content == "cut short":
+        path.write_bytes((trained / "m.joblib").read_bytes()[:3000])
+    elif content == "something else":
+        joblib.dump({"VehPower": 5}, path)
+    else:
+        path.write_bytes(content)
+    result = runner.invoke(app, ["predict", str(trained / "raw.csv"), "--model", str(path)])
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"{path} ")
+
+
+def test_training_that_is_stopped_keeps_the_old_model(trained, tmp_path, monkeypatch):
+    path = tmp_path / "model.joblib"
+    path.write_bytes(b"the old model")
+
+    def stopped(model, target):
+        Path(target).write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("claimfreq.cli.joblib.dump", stopped)
+    data_file = str(trained / "raw.parquet")
+    runner.invoke(app, ["train", "--data", data_file, "--model", "mean", "--out", str(path)])
+    assert path.read_bytes() == b"the old model"
+
+
+@pytest.mark.parametrize("command", ["compare", "train"])
+def test_a_dataset_that_cannot_be_read_is_named(trained, tmp_path, command):
+    for name, content in (("raw.csv", None), ("empty.parquet", b"")):
+        path = trained / name
+        if content is not None:
+            path.write_bytes(content)
+        result = runner.invoke(app, [command, "--data", str(path), "--out", str(tmp_path / "x")])
+        assert result.exit_code == 1
+        assert result.stderr.startswith(f"{path}: ")
 
 
 @pytest.mark.parametrize("content", [b"", "VehBrand\nCitro\u00ebn\n".encode("cp1252")])
