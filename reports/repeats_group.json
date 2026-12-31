@@ -1,0 +1,26 @@
+{
+  "0": {
+    "mean": 0.62258,
+    "glm": 0.59014,
+    "gbm": 0.57033,
+    "gbm-monotone": 0.57385,
+    "glm minus gbm": 0.01981,
+    "gbm-monotone minus gbm": 0.00352
+  },
+  "1": {
+    "mean": 0.62507,
+    "glm": 0.59256,
+    "gbm": 0.57236,
+    "gbm-monotone": 0.57556,
+    "glm minus gbm": 0.0202,
+    "gbm-monotone minus gbm": 0.0032
+  },
+  "2": {
+    "mean": 0.62896,
+    "glm": 0.59599,
+    "gbm": 0.57541,
+    "gbm-monotone": 0.57787,
+    "glm minus gbm": 0.02058,
+    "gbm-monotone minus gbm": 0.00246
+  }
+}

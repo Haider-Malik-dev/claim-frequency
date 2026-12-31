@@ -16,6 +16,8 @@ from claimfreq.metrics import (
 )
 from claimfreq.models import MODELS, build
 
+PAIRS = [("glm", "gbm"), ("gbm-monotone", "gbm")]
+
 
 def compare(df: pd.DataFrame, kind: str = "group", seed: int = 0) -> tuple[dict, pd.DataFrame]:
     """Scores for every model, and the calibration table of the monotone GBM."""
@@ -42,7 +44,7 @@ def compare(df: pd.DataFrame, kind: str = "group", seed: int = 0) -> tuple[dict,
         )
 
     pairs = {}
-    for a, b in [("glm", "gbm"), ("gbm-monotone", "gbm")]:
+    for a, b in PAIRS:
         low, high = bootstrap_difference(
             claims, exposure, predictions[a], predictions[b], test_groups
         )
@@ -59,6 +61,19 @@ def compare(df: pd.DataFrame, kind: str = "group", seed: int = 0) -> tuple[dict,
         "deviance_difference_95pct": pairs,
     }
     return result, calibration_table(claims, exposure, predictions["gbm-monotone"])
+
+
+def deviances(result: dict) -> dict[str, float]:
+    """The deviance of every model in one result of `compare`, and the two gaps in question."""
+    scores = {row["model"]: row["deviance"] for row in result["models"]}
+    gaps = {f"{a} minus {b}": round(scores[a] - scores[b], 5) for a, b in PAIRS}
+    return scores | gaps
+
+
+def over_splits(runs: dict[str, dict[str, float]]) -> pd.DataFrame:
+    """Mean, lowest and highest of each number over several splits."""
+    table = pd.DataFrame(runs).T
+    return pd.DataFrame({"mean": table.mean(), "lowest": table.min(), "highest": table.max()})
 
 
 def _shared_share(train: pd.DataFrame, test: pd.DataFrame) -> float:

@@ -15,6 +15,7 @@ import typer
 
 from claimfreq import data
 from claimfreq.compare import compare as run_compare
+from claimfreq.compare import deviances, over_splits
 from claimfreq.models import (
     MODELS,
     GbmModel,
@@ -110,6 +111,31 @@ def compare(
     typer.echo(pd.DataFrame(result["models"]).to_string(index=False))
     for pair, (low, high) in result["deviance_difference_95pct"].items():
         typer.echo(f"deviance, {pair}: 95% interval {low:+.5f} to {high:+.5f}")
+
+
+@app.command()
+def repeat(
+    path: DataPath = DEFAULT_DATA,
+    split: SplitName = SplitName.group,
+    seeds: Annotated[int, typer.Option(min=1, help="Number of splits")] = 3,
+    out: Annotated[Path, typer.Option(help="Folder for the reports")] = Path("reports"),
+) -> None:
+    """Compare on several splits, to see how much of a gap is the luck of one of them.
+
+    Every split takes as long as `compare`. Finished ones are kept in the report,
+    so a stopped run goes on. Delete that file after a change to the data or a model.
+    """
+    file = out / f"repeats_{split}.json"
+    runs = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+    todo = [seed for seed in range(seeds) if str(seed) not in runs]
+    portfolio = _load(path) if todo else None
+    out.mkdir(parents=True, exist_ok=True)
+    for seed in todo:
+        runs[str(seed)] = deviances(run_compare(portfolio, split, seed)[0])
+        file.write_text(json.dumps(runs, indent=2) + "\n", encoding="utf-8")
+        typer.echo(f"split {seed}: done")
+    asked = {str(seed): runs[str(seed)] for seed in range(seeds)}
+    typer.echo(over_splits(asked).round(5).to_string())
 
 
 @app.command()

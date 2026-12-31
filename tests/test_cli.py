@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from typer.testing import CliRunner
 from claimfreq import data
 from claimfreq.cli import app
 from claimfreq.data import FEATURES
+from claimfreq.models import GlmModel, MeanModel
 
 runner = CliRunner()
 
@@ -208,6 +210,30 @@ def test_a_failed_download_is_reported_and_leaves_no_file(source, tmp_path, monk
     assert result.exit_code == 1
     assert "download failed: " in result.stderr
     assert not list((tmp_path / "out").iterdir())
+
+
+def test_repeat_goes_on_with_the_splits_that_are_missing(trained, tmp_path, monkeypatch):
+    fast = {"glm": GlmModel, "gbm": MeanModel, "gbm-monotone": MeanModel}
+    monkeypatch.setattr("claimfreq.compare.MODELS", fast)
+    monkeypatch.setattr("claimfreq.compare.build", lambda name: fast[name]())
+    args = ["repeat", "--data", str(trained / "raw.parquet"), "--out", str(tmp_path)]
+    first = runner.invoke(app, [*args, "--seeds", "1"])
+    assert first.exit_code == 0, first.output
+    second = runner.invoke(app, [*args, "--seeds", "3"])
+    assert "split 0" in first.output
+    assert "split 0" not in second.output
+    assert "split 2: done" in second.output
+
+    runs = json.loads((tmp_path / "repeats_group.json").read_text())
+    assert list(runs) == ["0", "1", "2"]
+    assert len({run["glm"] for run in runs.values()}) == 3
+    gaps = [run["glm"] - run["gbm"] for run in runs.values()]
+    assert [run["glm minus gbm"] for run in runs.values()] == pytest.approx(gaps)
+    line = next(li for li in second.output.splitlines() if li.startswith("glm minus gbm"))
+    shown = [float(cell) for cell in line.split()[-3:]]
+    assert shown == pytest.approx([sum(gaps) / 3, min(gaps), max(gaps)], abs=1e-5)
+    # Asked for one split, the two others that are there stay out of the table.
+    assert runner.invoke(app, [*args, "--seeds", "1"]).output in first.output
 
 
 def test_missing_dataset_says_what_to_run(tmp_path):

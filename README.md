@@ -26,6 +26,9 @@ Lower deviance is better, higher Gini is better.
   costs 0.0035 in deviance, interval 0.00274 to 0.00420. I would still ship the constrained model:
   a customer whose record gets worse should not get a cheaper quote, and that is hard to defend to
   a regulator.
+- **Both gaps hold on other splits.** Over three random splits the GLM trails boosting by 0.0198 to
+  0.0206, and the constraint costs 0.0025 to 0.0035. The smallest cost lies below the interval
+  above, which knows about the luck of one test set but not about the luck of one training set.
 - **The total is right for every model**, within 0.7%. A model can rank customers well and still
   collect too little premium, so this is checked separately.
 
@@ -63,6 +66,7 @@ pip install -e ".[dev]"
 claimfreq download                   # 7.5 MB from OpenML, checksum verified
 claimfreq compare --split group      # the table above, a few minutes on a laptop
 claimfreq compare --split random
+claimfreq repeat                     # the gaps on three splits, each as long as compare
 claimfreq train --model glm --relativities reports/relativities.csv
 claimfreq train --model gbm-monotone --out models/model.joblib
 claimfreq predict new_policies.csv --model models/model.joblib
@@ -84,7 +88,7 @@ came. Files saved by Excel can be used as they are, also with semicolons and a d
 | `data.py` | Download with checksum, caps on impossible values, risk groups, both splits |
 | `models.py` | Average, GLM, and gradient boosting with and without the constraint |
 | `metrics.py` | Exposure-weighted deviance, Gini, balance, calibration bands, paired bootstrap |
-| `compare.py` | Fits everything on one split and collects the scores |
+| `compare.py` | Fits everything on one split, or on several, and collects the scores |
 
 - **Exposure is a weight.** Most policies are in the file for only part of a year. Models are fitted
   on claims per year and weighted by exposure, which for a Poisson model with a log link gives the
@@ -112,7 +116,9 @@ came. Files saved by Excel can be used as they are, also with semicolons and a d
 - One portfolio from one country, and the file does not say which years it covers, so there is no
   test on a later period. That is the first thing I would want before using any of this.
 - Claims are capped at 4 per policy and exposure at one year. This affects 9 and 1,224 rows.
-- One split with one seed. The interval covers sampling of the test set, not of the training set.
+- The tables are one split with one seed, and the intervals cover sampling of the test set only. The
+  three splits in [`reports/repeats_group.json`](reports/repeats_group.json) are cut from the same
+  portfolio, so they say nothing about another one.
 - Hyperparameters other than the number of trees were set once and not tuned.
 
 ## Data
