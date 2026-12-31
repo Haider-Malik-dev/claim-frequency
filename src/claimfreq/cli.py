@@ -101,8 +101,9 @@ def predict(
         typer.echo(f"{model} not found. Run `claimfreq train` first.", err=True)
         raise typer.Exit(2)
     try:
-        frame = pd.read_csv(policies)
-        features = data.prepare_features(frame)
+        features = data.prepare_features(pd.read_csv(policies))
+        # Printed as it came: read as a number, policy 007 would turn into 7 or even 7.0.
+        frame = pd.read_csv(policies, dtype=str, keep_default_na=False)
     except ValueError as error:  # also DataError and what pandas raises for an unreadable file
         typer.echo(f"{policies}: {error}", err=True)
         raise typer.Exit(1) from error

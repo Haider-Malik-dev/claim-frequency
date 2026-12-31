@@ -1,8 +1,10 @@
+import io
 import os
 import subprocess
 import sys
 from functools import partial
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -36,6 +38,20 @@ def test_train_then_predict(trained, raw):
     assert lines[0].endswith("claims_per_year")
     assert all(float(line.rsplit(",", 1)[1]) > 0 for line in lines[1:])
     assert (trained / "rel.csv").read_text().startswith("term,relativity")
+
+
+def test_predict_leaves_the_other_columns_alone(trained, raw):
+    frame = raw[FEATURES].head(3).astype(str)
+    frame.insert(0, "policy", ["007", "12345678901234567890", "1e3"])
+    frame.insert(1, "phone", ["0300 5550100", "", "NA"])
+    frame["paid"] = ["1.10", "", "20"]
+    frame.to_csv(trained / "ids.csv", index=False)
+    result = runner.invoke(
+        app, ["predict", str(trained / "ids.csv"), "--model", str(trained / "m.joblib")]
+    )
+    assert result.exit_code == 0, result.output
+    made = pd.read_csv(io.StringIO(result.stdout), dtype=str, keep_default_na=False)
+    pd.testing.assert_frame_equal(made.drop(columns="claims_per_year"), frame)
 
 
 def test_predict_warns_about_a_level_it_never_saw(trained, raw):
