@@ -20,6 +20,11 @@ def _frequency(df: pd.DataFrame) -> np.ndarray:
     return (df["claims"] / df["exposure"]).to_numpy()
 
 
+def _ranges(df: pd.DataFrame) -> dict[str, tuple[float, float]]:
+    """The lowest and highest value of each numeric factor."""
+    return {c: (float(df[c].min()), float(df[c].max())) for c in NUMERIC}
+
+
 class MeanModel:
     """Everyone gets the portfolio average. The floor any real model has to beat."""
 
@@ -45,6 +50,7 @@ class GlmModel:
         self.alpha = alpha
 
     def fit(self, df: pd.DataFrame) -> Self:
+        self.ranges_ = _ranges(df)
         bands = make_pipeline(
             FunctionTransformer(_age_bands, feature_names_out="one-to-one"),
             OneHotEncoder(handle_unknown="ignore"),
@@ -148,6 +154,7 @@ class GbmModel:
         return out
 
     def fit(self, df: pd.DataFrame) -> Self:
+        self.ranges_ = _ranges(df)
         self.categories_ = {c: sorted(df[c].unique()) for c in CATEGORICAL}
         inner, valid = split(df, "group", test_size=0.2, seed=self.seed + 1)
         probe = self._regressor(self.max_iter)
@@ -175,6 +182,22 @@ MODELS = {
     "gbm": GbmModel,
     "gbm-monotone": lambda: GbmModel(monotone=True),
 }
+
+
+def out_of_range(model, df: pd.DataFrame) -> dict[str, tuple[float, float, float]]:
+    """Per numeric factor, the first value in ``df`` that lies outside what the model was trained
+    on, with the lowest and highest value it did see.
+
+    The boosted models price these like the nearest value they know, and nothing shows it.
+    """
+    found = {}
+    # The portfolio average looks at no factor, and a model saved before this check has no ranges.
+    for c, (low, high) in getattr(model, "ranges_", {}).items():
+        outside = df.loc[(df[c] < low) | (df[c] > high), c]
+        # A factor the model splits into levels is reported by `unseen_levels`.
+        if len(outside) and c not in model.levels():
+            found[c] = (float(outside.iloc[0]), low, high)
+    return found
 
 
 def unseen_levels(model, df: pd.DataFrame) -> dict[str, list]:

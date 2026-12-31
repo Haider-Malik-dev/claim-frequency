@@ -72,8 +72,10 @@ pytest                               # synthetic data, no download
 `predict` needs the nine rating factors as columns and stops with the column name if one is missing,
 empty or, for the numeric ones, not a number. It also refuses a driver under 18, a bonus-malus score
 under 50 and a negative vehicle age, which the training data does not contain. A brand, region or
-fuel type that was not in the training data is still priced, with a warning that names it. Other
-columns, such as a policy number, are printed as they came.
+fuel type that was not in the training data is still priced, with a warning that names it. So is a
+number outside the range of the training data, such as a `VehPower` of 90: the file has French tax
+classes from 4 to 15, not horsepower. Other columns, such as a policy number, are printed as they
+came.
 
 ## How it works
 

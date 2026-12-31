@@ -5,7 +5,15 @@ import pytest
 from claimfreq.compare import compare
 from claimfreq.data import split
 from claimfreq.metrics import poisson_deviance
-from claimfreq.models import GbmModel, GlmModel, MeanModel, _age_bands, build, unseen_levels
+from claimfreq.models import (
+    GbmModel,
+    GlmModel,
+    MeanModel,
+    _age_bands,
+    build,
+    out_of_range,
+    unseen_levels,
+)
 
 
 @pytest.fixture(scope="module")
@@ -54,6 +62,22 @@ def test_unseen_levels_are_listed_per_factor(parts):
         assert unseen_levels(model, test) == {}
         assert unseen_levels(model, odd) == {"VehGas": ["Diesel ", "diesel"]}
     assert unseen_levels(MeanModel().fit(train), odd) == {}
+
+
+def test_numbers_outside_the_training_data_are_listed(parts):
+    train, test = parts
+    odd = test.head(3).copy()
+    odd["VehPower"], odd["Density"] = [5.0, 90.0, 80.0], [100.0, 500.0, 90_000.0]
+    low, high = train["Density"].min(), train["Density"].max()
+    boosted, glm = GbmModel(max_iter=5).fit(train), GlmModel().fit(train)
+    assert out_of_range(boosted, train) == out_of_range(glm, train) == {}
+    assert out_of_range(boosted, odd) == {
+        "VehPower": (90.0, 4.0, 11.0),
+        "Density": (90_000.0, low, high),
+    }
+    # The GLM has one level per power, which `unseen_levels` already lists.
+    assert list(out_of_range(glm, odd)) == ["Density"]
+    assert out_of_range(MeanModel().fit(train), odd) == {}
 
 
 def test_relativities_rise_with_bonus_malus(parts):

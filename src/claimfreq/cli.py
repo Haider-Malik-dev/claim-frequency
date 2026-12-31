@@ -14,7 +14,7 @@ import typer
 
 from claimfreq import data
 from claimfreq.compare import compare as run_compare
-from claimfreq.models import MODELS, build, unseen_levels
+from claimfreq.models import MODELS, build, out_of_range, unseen_levels
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -112,6 +112,12 @@ def predict(
     for column, values in unseen_levels(fitted, features).items():
         shown = ", ".join(repr(v) for v in values[:5])
         typer.echo(f"warning: {column} has values the model was not trained on: {shown}", err=True)
+    for column, (value, low, high) in out_of_range(fitted, features).items():
+        typer.echo(
+            f"warning: {column} {value:g} is outside the {low:g} to {high:g} the model was "
+            "trained on",
+            err=True,
+        )
     frame["claims_per_year"] = fitted.predict(features).round(4)
     typer.echo(frame.to_csv(index=False, lineterminator="\n"), nl=False)
 

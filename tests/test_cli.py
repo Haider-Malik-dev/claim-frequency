@@ -66,6 +66,20 @@ def test_predict_warns_about_a_level_it_never_saw(trained, raw):
     assert len(result.stdout.splitlines()) == 3
 
 
+def test_predict_warns_about_a_number_outside_the_training_data(trained, raw):
+    path = trained / "boosted.joblib"
+    args = ["train", "--data", str(trained / "raw.parquet"), "--out", str(path)]
+    assert runner.invoke(app, args).exit_code == 0
+    odd = raw[FEATURES].head(3).copy()
+    odd["VehPower"] = [11, 90, 4]  # 90 horsepower, where the file has French tax classes
+    odd.to_csv(trained / "power.csv", index=False)
+    result = runner.invoke(app, ["predict", str(trained / "power.csv"), "--model", str(path)])
+    assert result.exit_code == 0
+    assert result.stderr == (
+        "warning: VehPower 90 is outside the 4 to 11 the model was trained on\n"
+    )
+
+
 def test_predict_names_the_missing_factor(trained, raw):
     raw[FEATURES].head(2).drop(columns="Region").to_csv(trained / "bad.csv", index=False)
     result = runner.invoke(

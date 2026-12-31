@@ -1,5 +1,6 @@
 import hashlib
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -61,6 +62,13 @@ def test_values_below_the_possible_range_are_rejected(raw, column, value, messag
     raw = raw.head(3).astype({column: float}).copy()
     raw.loc[1, column] = value
     with pytest.raises(data.DataError, match=message):
+        data.prepare_features(raw)
+
+
+def test_an_infinite_value_is_rejected(raw):
+    raw = raw.head(2).astype({"Density": float}).copy()
+    raw.loc[1, "Density"] = np.inf
+    with pytest.raises(data.DataError, match="Density must be a finite number"):
         data.prepare_features(raw)
 
 

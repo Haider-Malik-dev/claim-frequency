@@ -67,6 +67,8 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
         values = pd.to_numeric(df[col], errors="coerce").astype(float)
         if values.isna().any():  # empty cells were rejected above, so these hold text
             raise DataError(f"{col} is not a number: {df.loc[values.isna(), col].iloc[0]!r}")
+        if np.isinf(values).any():
+            raise DataError(f"{col} must be a finite number")
         if col in MINIMUMS and (values < MINIMUMS[col]).any():
             raise DataError(f"{col} must be at least {MINIMUMS[col]}, got {values.min():g}")
         out[col] = values.clip(upper=CAPS[col]) if col in CAPS else values
