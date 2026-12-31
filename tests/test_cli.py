@@ -54,6 +54,26 @@ def test_predict_leaves_the_other_columns_alone(trained, raw):
     pd.testing.assert_frame_equal(made.drop(columns="claims_per_year"), frame)
 
 
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-8-sig"])
+def test_predict_reads_what_excel_saves_in_france(trained, raw, encoding):
+    frame = raw[FEATURES].head(3).copy()
+    plain = trained / "plain.csv"
+    frame.to_csv(plain, index=False)
+    frame["VehAge"] = frame["VehAge"] + 0.5
+    frame["holder"] = ["Ren\u00e9e", "Zo\u00eb, et fils", "Andr\u00e9"]
+    path = trained / "excel.csv"
+    frame.to_csv(path, index=False, sep=";", decimal=",", encoding=encoding, lineterminator="\r\n")
+    args = ["--model", str(trained / "m.joblib")]
+    result = runner.invoke(app, ["predict", str(path), *args])
+    assert result.exit_code == 0, result.output
+    assert ("read as Windows-1252" in result.stderr) is (encoding == "cp1252")
+    made = pd.read_csv(io.StringIO(result.stdout), dtype=str)
+    assert made["holder"].tolist() == frame["holder"].tolist()
+    expected = pd.read_csv(io.StringIO(runner.invoke(app, ["predict", str(plain), *args]).stdout))
+    # Half a year stays inside the age band here, so the prices are the same.
+    assert made["claims_per_year"].astype(float).tolist() == expected["claims_per_year"].tolist()
+
+
 def test_predict_warns_about_a_level_it_never_saw(trained, raw):
     odd = raw[FEATURES].head(2).copy()
     odd["VehGas"] = ["Diesel", "diesel"]

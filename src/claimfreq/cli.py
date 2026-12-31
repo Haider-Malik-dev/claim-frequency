@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from enum import StrEnum
@@ -29,6 +30,24 @@ def _load(path: Path) -> pd.DataFrame:
         typer.echo(f"{path} not found. Run `claimfreq download` first.", err=True)
         raise typer.Exit(2)
     return data.clean(pd.read_parquet(path))
+
+
+def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The rating factors, and every column as text to print again.
+
+    Read as numbers, policy 007 would come back as 7 or even 7.0.
+    """
+    content = path.read_bytes()
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:  # Excel saves CSV in the Windows code page
+        text = content.decode("cp1252", errors="replace")
+        typer.echo(f"{path} is not UTF-8, so it was read as Windows-1252", err=True)
+    # Where the comma is a decimal sign, as in France, Excel puts semicolons between the columns.
+    header = text.partition("\n")[0]
+    style = {"sep": ";", "decimal": ","} if header.count(";") > header.count(",") else {}
+    features = data.prepare_features(pd.read_csv(io.StringIO(text), **style))
+    return features, pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, **style)
 
 
 @app.callback()
@@ -101,9 +120,7 @@ def predict(
         typer.echo(f"{model} not found. Run `claimfreq train` first.", err=True)
         raise typer.Exit(2)
     try:
-        features = data.prepare_features(pd.read_csv(policies))
-        # Printed as it came: read as a number, policy 007 would turn into 7 or even 7.0.
-        frame = pd.read_csv(policies, dtype=str, keep_default_na=False)
+        features, frame = _policies(policies)
     except ValueError as error:  # also DataError and what pandas raises for an unreadable file
         typer.echo(f"{policies}: {error}", err=True)
         raise typer.Exit(1) from error
