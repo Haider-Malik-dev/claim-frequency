@@ -76,9 +76,11 @@ def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, tuple[f
     header = text.partition("\n")[0]
     style = {"sep": ";", "decimal": ","} if header.count(";") > header.count(",") else {}
     raw = pd.read_csv(io.StringIO(text), **style)
-    features = data.prepare_features(raw)
     cells = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, **style)
-    return features, cells, data.above_caps(raw)
+    # Below the last policy Excel often leaves rows of nothing but separators.
+    used = (cells != "").any(axis=1)
+    raw, cells = raw[used], cells[used]
+    return data.prepare_features(raw), cells, data.above_caps(raw)
 
 
 @app.callback()

@@ -50,13 +50,20 @@ def download(dest: Path, url: str = RAW_URL, sha256: str = RAW_SHA256) -> Path:
     return dest
 
 
+def _rows(bad: pd.Series) -> str:
+    """Where to look, as the number of the policy in the file, not counting the header."""
+    found = [str(number + 1) for number in bad.index[bad]]
+    more = f" and {len(found) - 5} more" if len(found) > 5 else ""
+    return f"row{'s' if len(found) > 1 else ''} {', '.join(found[:5])}{more}"
+
+
 def check_features(df: pd.DataFrame) -> None:
     if df.empty:
         raise DataError("no policies in the file")
     missing = [c for c in FEATURES if c not in df.columns]
     if missing:
         raise DataError(f"missing columns: {', '.join(missing)}")
-    empty = [c for c in FEATURES if df[c].isna().any()]
+    empty = [f"{c} ({_rows(df[c].isna())})" for c in FEATURES if df[c].isna().any()]
     if empty:
         raise DataError(f"empty values in: {', '.join(empty)}")
 
@@ -68,16 +75,18 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
     for col in NUMERIC:
         values = pd.to_numeric(df[col], errors="coerce").astype(float)
         if values.isna().any():  # empty cells were rejected above, so these hold text
-            raise DataError(f"{col} is not a number: {df.loc[values.isna(), col].iloc[0]!r}")
+            first = df.loc[values.isna(), col].iloc[0]
+            raise DataError(f"{col} is not a number: {first!r} ({_rows(values.isna())})")
         if np.isinf(values).any():
-            raise DataError(f"{col} must be a finite number")
-        if col in MINIMUMS and (values < MINIMUMS[col]).any():
-            raise DataError(f"{col} must be at least {MINIMUMS[col]}, got {values.min():g}")
-        if col in MAXIMUMS and (values > MAXIMUMS[col]).any():
-            raise DataError(f"{col} must be at most {MAXIMUMS[col]}, got {values.max():g}")
+            raise DataError(f"{col} must be a finite number ({_rows(np.isinf(values))})")
+        low, high = MINIMUMS.get(col, -np.inf), MAXIMUMS.get(col, np.inf)
+        if (bad := values < low).any():
+            raise DataError(f"{col} must be at least {low}, got {values.min():g} ({_rows(bad)})")
+        if (bad := values > high).any():
+            raise DataError(f"{col} must be at most {high}, got {values.max():g} ({_rows(bad)})")
         out[col] = values.clip(upper=CAPS[col]) if col in CAPS else values
-    if (out["Density"] <= 0).any():
-        raise DataError("Density must be positive")
+    if (bad := out["Density"] <= 0).any():
+        raise DataError(f"Density must be positive ({_rows(bad)})")
     for col in CATEGORICAL:
         out[col] = df[col].astype(str).str.strip("'\"")
     return out

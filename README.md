@@ -73,8 +73,9 @@ claimfreq predict new_policies.csv --model models/model.joblib
 pytest                               # synthetic data, no download
 ```
 
-`predict` needs the nine rating factors as columns and stops with the column name if one is missing,
-empty or, for the numeric ones, not a number. It also refuses a driver under 18 or over 120, so a
+`predict` needs the nine rating factors as columns and stops with the name of the column and the
+numbers of the rows if one is missing, empty or, for the numeric ones, not a number. Rows with
+nothing in them, which Excel tends to leave at the end, are skipped. It also refuses a driver under 18 or over 120, so a
 year of birth in place of an age, a vehicle under 0 or over 150 years and a bonus-malus score outside
 the 50 to 350 of the French rules. A brand, region or fuel type that was not in the training data is still priced,
 with a warning that names it. So is a number outside the range of the training data, such as a

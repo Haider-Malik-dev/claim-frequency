@@ -118,6 +118,27 @@ def test_predict_warns_about_a_number_it_brings_down(trained, raw):
     )
 
 
+def test_predict_names_the_row_to_mend_and_skips_empty_ones(trained, raw):
+    path = trained / "rows.csv"
+    args = ["predict", str(path), "--model", str(trained / "m.joblib")]
+    lines = raw[FEATURES].head(12).to_csv(index=False).splitlines()
+    nothing = "," * (len(FEATURES) - 1)
+    path.write_text("\n".join([*lines, nothing, nothing]), encoding="utf-8")
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert len(result.stdout.splitlines()) == 13
+
+    lines[9] = lines[9].replace(",", ",x", 1)
+    path.write_text("\n".join(lines), encoding="utf-8")
+    assert "VehAge is not a number: " in (message := runner.invoke(app, args).stderr)
+    assert message.endswith("(row 9)\n")
+    cells = [line.split(",") for line in lines[1:]]
+    half = [",".join(["", *row[1:]]) for row in cells]
+    path.write_text("\n".join([lines[0], *half]), encoding="utf-8")
+    message = runner.invoke(app, args).stderr
+    assert message.endswith(f"empty values in: {FEATURES[0]} (rows 1, 2, 3, 4, 5 and 7 more)\n")
+
+
 def test_predict_names_the_missing_factor(trained, raw):
     raw[FEATURES].head(2).drop(columns="Region").to_csv(trained / "bad.csv", index=False)
     result = runner.invoke(
