@@ -61,8 +61,8 @@ def _open_model(path: Path) -> MeanModel | GlmModel | GbmModel:
     return model
 
 
-def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The rating factors, and every column as text to print again.
+def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, tuple[float, float]]]:
+    """The rating factors, every column as text to print again, and the values above a cap.
 
     Read as numbers, policy 007 would come back as 7 or even 7.0.
     """
@@ -75,8 +75,10 @@ def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     # Where the comma is a decimal sign, as in France, Excel puts semicolons between the columns.
     header = text.partition("\n")[0]
     style = {"sep": ";", "decimal": ","} if header.count(";") > header.count(",") else {}
-    features = data.prepare_features(pd.read_csv(io.StringIO(text), **style))
-    return features, pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, **style)
+    raw = pd.read_csv(io.StringIO(text), **style)
+    features = data.prepare_features(raw)
+    cells = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, **style)
+    return features, cells, data.above_caps(raw)
 
 
 @app.callback()
@@ -175,7 +177,7 @@ def predict(
     """Print the expected claims per year for each policy in a CSV file."""
     fitted = _open_model(model)
     try:
-        features, frame = _policies(policies)
+        features, frame, capped = _policies(policies)
     except ValueError as error:  # also DataError and what pandas raises for an unreadable file
         typer.echo(f"{policies}: {error}", err=True)
         raise typer.Exit(1) from error
@@ -186,6 +188,11 @@ def predict(
         typer.echo(
             f"warning: {column} {value:g} is outside the {low:g} to {high:g} the model was "
             "trained on",
+            err=True,
+        )
+    for column, (value, cap) in capped.items():
+        typer.echo(
+            f"warning: {column} goes up to {value:g}, and above {cap} it is priced like {cap}",
             err=True,
         )
     frame["claims_per_year"] = fitted.predict(features).round(4)

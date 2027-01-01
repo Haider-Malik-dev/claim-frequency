@@ -74,12 +74,15 @@ pytest                               # synthetic data, no download
 ```
 
 `predict` needs the nine rating factors as columns and stops with the column name if one is missing,
-empty or, for the numeric ones, not a number. It also refuses a driver under 18, a bonus-malus score
-under 50 and a negative vehicle age, which the training data does not contain. A brand, region or
-fuel type that was not in the training data is still priced, with a warning that names it. So is a
-number outside the range of the training data, such as a `VehPower` of 90: the file has French tax
-classes from 4 to 15, not horsepower. Other columns, such as a policy number, are printed as they
-came. Files saved by Excel can be used as they are, also with semicolons and a decimal comma.
+empty or, for the numeric ones, not a number. It also refuses a driver under 18 or over 120, so a
+year of birth in place of an age, a vehicle under 0 or over 150 years and a bonus-malus score outside
+the 50 to 350 of the French rules. A brand, region or fuel type that was not in the training data is still priced,
+with a warning that names it. So is a number outside the range of the training data, such as a
+`VehPower` of 90: the file has French tax classes from 4 to 15, not horsepower. A vehicle above 20
+years, a driver above 90 and a score above 150 are priced like 20, 90 and 150, the caps used in
+training, and a warning says so. Other columns, such as a policy
+number, are printed as they came. Files saved by Excel can be used as they are, also with semicolons
+and a decimal comma.
 
 ## How it works
 

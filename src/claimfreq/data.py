@@ -26,6 +26,8 @@ CAPS = {"VehAge": 20, "DrivAge": 90, "BonusMalus": 150}
 # Below these a value is a mistake: the file starts at drivers of 18, and 50 is the lowest
 # bonus-malus score French rules allow.
 MINIMUMS = {"VehAge": 0, "DrivAge": 18, "BonusMalus": 50}
+# Above these too: a year of birth, a year of manufacture, and more than French rules allow.
+MAXIMUMS = {"VehAge": 150, "DrivAge": 120, "BonusMalus": 350}
 
 
 class DataError(ValueError):
@@ -71,12 +73,21 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
             raise DataError(f"{col} must be a finite number")
         if col in MINIMUMS and (values < MINIMUMS[col]).any():
             raise DataError(f"{col} must be at least {MINIMUMS[col]}, got {values.min():g}")
+        if col in MAXIMUMS and (values > MAXIMUMS[col]).any():
+            raise DataError(f"{col} must be at most {MAXIMUMS[col]}, got {values.max():g}")
         out[col] = values.clip(upper=CAPS[col]) if col in CAPS else values
     if (out["Density"] <= 0).any():
         raise DataError("Density must be positive")
     for col in CATEGORICAL:
         out[col] = df[col].astype(str).str.strip("'\"")
     return out
+
+
+def above_caps(df: pd.DataFrame) -> dict[str, tuple[float, float]]:
+    """Per capped factor, the highest value in ``df`` that `prepare_features` brings down, and the
+    cap. A French bonus-malus score can reach 350, and the models know no difference above 150."""
+    highest = {c: float(pd.to_numeric(df[c]).max()) for c in CAPS}
+    return {c: (value, CAPS[c]) for c, value in highest.items() if value > CAPS[c]}
 
 
 def clean(raw: pd.DataFrame) -> pd.DataFrame:

@@ -56,9 +56,12 @@ def test_text_in_a_numeric_column_is_named(raw):
         ("VehAge", -3, "VehAge must be at least 0, got -3"),
         ("DrivAge", 4, "DrivAge must be at least 18, got 4"),
         ("BonusMalus", -50, "BonusMalus must be at least 50, got -50"),
+        ("VehAge", 2019, "VehAge must be at most 150, got 2019"),
+        ("DrivAge", 1985, "DrivAge must be at most 120, got 1985"),
+        ("BonusMalus", 500, "BonusMalus must be at most 350, got 500"),
     ],
 )
-def test_values_below_the_possible_range_are_rejected(raw, column, value, message):
+def test_values_outside_the_possible_range_are_rejected(raw, column, value, message):
     raw = raw.head(3).astype({column: float}).copy()
     raw.loc[1, column] = value
     with pytest.raises(data.DataError, match=message):

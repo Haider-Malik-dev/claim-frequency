@@ -104,6 +104,20 @@ def test_predict_warns_about_a_number_outside_the_training_data(trained, raw):
     )
 
 
+def test_predict_warns_about_a_number_it_brings_down(trained, raw):
+    odd = raw[FEATURES].head(3).copy()
+    odd["BonusMalus"] = [350, 150, 200]
+    odd["DrivAge"] = 90
+    odd["VehAge"] = 3
+    odd.to_csv(trained / "high.csv", index=False)
+    args = ["predict", str(trained / "high.csv"), "--model", str(trained / "m.joblib")]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0
+    assert result.stderr == (
+        "warning: BonusMalus goes up to 350, and above 150 it is priced like 150\n"
+    )
+
+
 def test_predict_names_the_missing_factor(trained, raw):
     raw[FEATURES].head(2).drop(columns="Region").to_csv(trained / "bad.csv", index=False)
     result = runner.invoke(
