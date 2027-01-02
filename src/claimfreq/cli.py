@@ -80,6 +80,8 @@ def _policies(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, tuple[f
     # Below the last policy Excel often leaves rows of nothing but separators.
     used = (cells != "").any(axis=1)
     raw, cells = raw[used], cells[used]
+    if style:
+        data.refuse_thousands(cells)
     return data.prepare_features(raw), cells, data.above_caps(raw)
 
 

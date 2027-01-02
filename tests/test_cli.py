@@ -78,6 +78,21 @@ def test_predict_reads_what_excel_saves_in_france(trained, raw, encoding):
     assert made["claims_per_year"].astype(float).tolist() == expected["claims_per_year"].tolist()
 
 
+def test_a_point_for_thousands_is_not_read_as_a_decimal(trained, raw):
+    frame = raw[FEATURES].head(3).astype(str)
+    frame["Density"] = ["750", "12.500", "1000"]
+    path = trained / "thousands.csv"
+    args = ["predict", str(path), "--model", str(trained / "m.joblib")]
+    frame.to_csv(path, index=False, sep=";")
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "Density has '12.500' (row 2)" in result.stderr
+    # With a point, and no comma to compare it to, both of these can only be decimals.
+    frame["Density"] = ["750.5", "12.25", "1000"]
+    frame.to_csv(path, index=False, sep=";")
+    assert runner.invoke(app, args).exit_code == 0
+
+
 def test_predict_warns_about_a_level_it_never_saw(trained, raw):
     odd = raw[FEATURES].head(2).copy()
     odd["VehGas"] = ["Diesel", "diesel"]

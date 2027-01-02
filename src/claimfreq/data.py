@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import urllib.request
 from pathlib import Path
 
@@ -90,6 +91,22 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
     for col in CATEGORICAL:
         out[col] = df[col].astype(str).str.strip("'\"")
     return out
+
+
+# "12.500" is twelve and a half to pandas, and twelve and a half thousand to whoever wrote it.
+_THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+")
+
+
+def refuse_thousands(cells: pd.DataFrame) -> None:
+    """Stop at a number such as 1.000 in a file that writes its decimals with a comma."""
+    for col in cells.columns.intersection(NUMERIC):
+        bad = cells[col].str.strip().str.fullmatch(_THOUSANDS)
+        if bad.any():
+            first = cells.loc[bad, col].iloc[0]
+            raise DataError(
+                f"{col} has {first!r} ({_rows(bad)}), which can mean a thousand or one: "
+                "write it without the point"
+            )
 
 
 def above_caps(df: pd.DataFrame) -> dict[str, tuple[float, float]]:
