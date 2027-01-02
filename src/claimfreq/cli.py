@@ -45,6 +45,21 @@ def _load(path: Path) -> pd.DataFrame:
         raise typer.Exit(1) from error
 
 
+def _writable(*paths: Path) -> None:
+    """Try the files a command will write before the minutes it takes to fill them. Excel, for one,
+    locks a file it has open."""
+    for path in paths:
+        new = not path.exists()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.open("ab").close()
+        except OSError as error:
+            typer.echo(f"cannot write {path}: {error.strerror}", err=True)
+            raise typer.Exit(2) from error
+        if new:
+            path.unlink()
+
+
 def _open_model(path: Path) -> MeanModel | GlmModel | GbmModel:
     if not path.exists():
         typer.echo(f"{path} not found. Run `claimfreq train` first.", err=True)
@@ -110,10 +125,11 @@ def compare(
     out: Annotated[Path, typer.Option(help="Folder for the reports")] = Path("reports"),
 ) -> None:
     """Fit every model on one split and write the scores."""
+    scores, bands = out / f"scores_{split}.json", out / f"calibration_{split}.csv"
+    _writable(scores, bands)
     result, calibration = run_compare(_load(path), split, seed)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / f"scores_{split}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    calibration.round(4).to_csv(out / f"calibration_{split}.csv", index=False, lineterminator="\n")
+    scores.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    calibration.round(4).to_csv(bands, index=False, lineterminator="\n")
     typer.echo(pd.DataFrame(result["models"]).to_string(index=False))
     for pair, (low, high) in result["deviance_difference_95pct"].items():
         typer.echo(f"deviance, {pair}: 95% interval {low:+.5f} to {high:+.5f}")
@@ -134,8 +150,9 @@ def repeat(
     file = out / f"repeats_{split}.json"
     runs = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
     todo = [seed for seed in range(seeds) if str(seed) not in runs]
+    if todo:
+        _writable(file)
     portfolio = _load(path) if todo else None
-    out.mkdir(parents=True, exist_ok=True)
     for seed in todo:
         runs[str(seed)] = deviances(run_compare(portfolio, split, seed)[0])
         file.write_text(json.dumps(runs, indent=2) + "\n", encoding="utf-8")
@@ -156,15 +173,14 @@ def train(
     """Fit one model on the whole portfolio and save it."""
     if relativities and model != "glm":
         raise typer.BadParameter("--relativities needs --model glm")
+    _writable(out, *([relativities] if relativities else []))
     fitted = build(model).fit(_load(path))
-    out.parent.mkdir(parents=True, exist_ok=True)
     # Renamed only once it is complete, so stopping here leaves the model of last time.
     partial = out.with_name(out.name + ".part")
     joblib.dump(fitted, partial)
     partial.replace(out)
     typer.echo(f"saved {out}")
     if relativities:
-        relativities.parent.mkdir(parents=True, exist_ok=True)
         fitted.relativities().to_csv(relativities, index=False, lineterminator="\n")
         typer.echo(f"saved {relativities}")
 

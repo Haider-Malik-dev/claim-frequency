@@ -213,6 +213,32 @@ def test_training_that_is_stopped_keeps_the_old_model(trained, tmp_path, monkeyp
     assert path.read_bytes() == b"the old model"
 
 
+@pytest.mark.parametrize(
+    ("args", "taken"),
+    [
+        (["compare"], "scores_group.json"),
+        (["compare"], "calibration_group.csv"),
+        (["repeat"], None),
+        (["train"], None),
+        (["train", "--model", "glm", "--relativities", "rel.csv"], "rel.csv"),
+    ],
+)
+def test_a_result_that_cannot_be_written_is_noticed_first(tmp_path, monkeypatch, args, taken):
+    def too_late(path):
+        raise AssertionError("minutes of fitting would be lost")
+
+    monkeypatch.setattr("claimfreq.cli._load", too_late)
+    monkeypatch.chdir(tmp_path)
+    out = "out/model.joblib" if args[0] == "train" else "out"
+    if taken is None:
+        Path("out").write_text("a file, not a folder")
+    else:  # a folder is refused like a file that another program has open, and on any system
+        Path(taken if taken == "rel.csv" else f"out/{taken}").mkdir(parents=True)
+    result = runner.invoke(app, [*args, "--out", out])
+    assert result.exit_code == 2, result.output
+    assert result.stderr.startswith("cannot write ")
+
+
 @pytest.mark.parametrize("command", ["compare", "train"])
 def test_a_dataset_that_cannot_be_read_is_named(trained, tmp_path, command):
     for name, content in (("raw.csv", None), ("empty.parquet", b"")):
